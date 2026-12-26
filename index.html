@@ -1709,5 +1709,77 @@
             });
         }
     </script>
+<!-- Firebase SDK Compat (cho file HTML đơn lẻ) -->
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyDODLdu4EDoSyFBAkL4tio4FPF_fJCLdSQ",
+    authDomain: "xe-7-cho.firebaseapp.com",
+    databaseURL: "https://xe-7-cho-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "xe-7-cho",
+    storageBucket: "xe-7-cho.firebasestorage.app",
+    messagingSenderId: "638532974168",
+    appId: "1:638532974168:web:f802c9af17a677d1cdbc2d"
+  };
+
+  if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+  }
+  const db = firebase.firestore();
+  const CONFIG_DOC = db.collection("siteConfig").doc("main");
+  const LOCAL_BACKUP_KEY = "xe7cho_site_config_v1";
+
+  // Đọc dữ liệu dự phòng trên máy
+  function readLocalConfig() {
+    try {
+      const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Ghi dự phòng trên máy + đẩy lên Firestore
+  async function syncSiteConfigToCloud(nextConfig) {
+    try {
+      localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(nextConfig));
+    } catch (_) {}
+
+    await CONFIG_DOC.set(
+      {
+        ...nextConfig,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+  }
+
+  // Lắng nghe real-time từ Firestore (áp dụng cho cả khách và Admin)
+  function startFirestoreSync(applyConfigFn) {
+    const cached = readLocalConfig();
+    if (cached && typeof applyConfigFn === "function") {
+      applyConfigFn(cached);
+    }
+
+    return CONFIG_DOC.onSnapshot(
+      (doc) => {
+        if (!doc.exists) return;
+        const remoteData = { ...doc.data() };
+        delete remoteData.updatedAt;
+        try {
+          localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(remoteData));
+        } catch (_) {}
+        if (typeof applyConfigFn === "function") {
+          applyConfigFn(remoteData);
+        }
+      },
+      (err) => {
+        console.warn("Firestore sync fallback:", err && err.message ? err.message : err);
+      }
+    );
+  }
+</script>
 </body>
 </html>
